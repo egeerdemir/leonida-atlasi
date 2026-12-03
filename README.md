@@ -3,7 +3,11 @@
 GTA VI'ın Leonida eyaleti için hayran yapımı, Türkçe, tarayıcıda çalışan etkileşimli harita.
 Bağımlılığı yoktur: tek bir HTML, CSS ve JavaScript dosyası ile yerel karolardan oluşur.
 
+**Canlı adres:** https://egeerdemir.github.io/leonida-atlasi/
+
 Rockstar Games veya Take-Two Interactive ile bağlantısı yoktur.
+
+Yayın GitHub Pages üzerinden: `site/` klasörü `gh-pages` dalına gönderilir (`git subtree push --prefix site origin gh-pages`).
 
 ## Özellikler
 
