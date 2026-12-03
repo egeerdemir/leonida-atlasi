@@ -57,12 +57,25 @@
       <button id="vice" class="wide" type="button" title="Vice City'ye git">Vice City</button>
       <button id="reset" class="wide" type="button" title="Bütün Leonida'yı göster">Tüm harita</button>
       <button id="theme" class="wide" type="button" aria-pressed="true"><span class="moon" aria-hidden="true"></span><span class="t-night">Gece</span><span class="t-day">Gündüz</span></button>
-      <button id="regions" class="wide" type="button" aria-pressed="true" title="Bölge sınırlarını göster veya gizle"><span class="dot" aria-hidden="true"></span>Bölgeler</button>
+      <button id="layers" class="wide" type="button" aria-controls="settings" aria-expanded="false" title="Harita ayarları"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l7 3.5-7 3.5-7-3.5zM3 10l7 3.5 7-3.5M3 13.5L10 17l7-3.5"/></svg>Ayarlar</button>
       <div class="zoom">
         <button id="zoom-in" type="button" aria-label="Yakınlaştır" title="Yakınlaştır">+</button>
         <button id="zoom-out" type="button" aria-label="Uzaklaştır" title="Uzaklaştır">−</button>
       </div>
     </div>
+
+    <section class="settings" id="settings" aria-label="Harita ayarları" hidden>
+      <h2>İşaretçiler</h2>
+      <label><input type="checkbox" data-set="pins"><i></i>Konum işaretçileri</label>
+      <label><input type="checkbox" data-set="names"><i></i>Yakında konum adları</label>
+      <label><input type="checkbox" data-set="unnamed"><i></i>Adsız binalar</label>
+      <h2>Bölgeler</h2>
+      <label><input type="checkbox" data-set="regions"><i></i>Bölge sınırları</label>
+      <label><input type="checkbox" data-set="regionNames"><i></i>Bölge adları</label>
+      <label><input type="checkbox" data-set="regionFill"><i></i>Bölge renkleri</label>
+      <h2>Görünüm</h2>
+      <label><input type="checkbox" data-set="night"><i></i>Gece haritası</label>
+    </section>
 
     <div class="scale" id="scale" aria-hidden="true"><b id="coords"></b><i></i><span></span></div>
     <div class="toast" id="toast" role="status" hidden></div>

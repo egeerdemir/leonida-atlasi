@@ -58,7 +58,7 @@ body.ready .intro { opacity: 0; visibility: hidden; }
 @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 
 /* ---- cam yüzeyler ---- */
-.panel, .detail, dialog, .controls button, .toast {
+.panel, .detail, .settings, dialog, .controls button, .toast {
   border: 1px solid transparent; box-shadow: var(--shadow);
   background: linear-gradient(var(--glass), var(--glass)) padding-box, var(--neon) border-box;
   -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
@@ -128,9 +128,17 @@ select { width: 100%; height: 40px; padding: 0 10px; border-radius: 12px; backgr
 body.day .moon { background: none; box-shadow: inset -4px -2px 0 0 var(--sun); }
 .t-night, body.day .t-day { display: none; }
 body.day .t-night { display: inline; }
-.dot { width: 11px; height: 11px; border-radius: 3px; border: 1.5px solid var(--muted); transition: all .3s var(--ease); }
-[aria-pressed="true"] > .dot { border-color: var(--cyan); background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
-#regions[aria-pressed="false"] { color: var(--muted); }
+.controls .wide svg { width: 16px; height: 16px; }
+#layers[aria-expanded="true"] { color: var(--cyan); }
+.settings { position: absolute; z-index: 4; right: 150px; bottom: 44px; width: 250px; padding: 6px 16px 14px; border-radius: var(--radius); display: grid; gap: 2px; animation: pop .3s var(--ease) both; }
+.settings h2 { font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--hot); margin: 12px 0 4px; }
+.settings label { display: flex; align-items: center; gap: 11px; padding: 6px 0; font-size: 13.5px; cursor: pointer; }
+.settings input { position: absolute; opacity: 0; pointer-events: none; }
+.settings i { position: relative; flex: none; width: 34px; height: 20px; border-radius: 99px; background: #ffffff1f; transition: background .25s, box-shadow .25s; }
+.settings i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .25s var(--ease), background .25s; }
+.settings input:checked + i { background: var(--sunset); box-shadow: 0 0 14px #ff2e9766; }
+.settings input:checked + i::after { transform: translateX(14px); background: #fff; }
+.settings input:focus-visible + i { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .zoom { display: grid; }
 .zoom button { width: 44px; height: 44px; font-size: 22px; line-height: 1; }
 .zoom button:first-child { border-radius: 12px 12px 0 0; }
@@ -197,6 +205,7 @@ dialog button { justify-self: end; height: 40px; padding: 0 18px; border-radius:
   .atlas:has(.detail:not([hidden])) .panel-body { display: none; }
   .detail { max-height: calc(100dvh - 150px); overflow-y: auto; }
   .toast { top: 60px; }
+  .settings { left: 8px; right: 128px; top: 8px; bottom: auto; width: auto; }
   .intro strong { font-size: 34px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

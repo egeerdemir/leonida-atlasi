@@ -35,6 +35,8 @@ let raf = 0, fallback = 0, lastTime = 0, activeLoads = 0;
 let zoomAnim = null, flyAnim = null, inertia = null;
 let moved = false, trail = [], listTimer = 0, toastTimer = 0;
 let night = true;
+const SETTINGS_KEY = "leonida-atlasi:ayarlar";
+const settings = { pins: true, names: true, unnamed: false, regions: true, regionNames: true, regionFill: true };
 
 /* ---------- yardımcılar ---------- */
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -251,7 +253,7 @@ function layoutPins(elapsed) {
     if (node.n === 1 && node.p === selected) return;
     list.push({ x, y, n: node.n, p: node.p, a: alpha, r: node.n === 1 ? (k === RAW ? 7 : 6) : 10 + Math.min(10, Math.log2(node.n) * 1.2) });
   };
-  if (!morph) {
+  if (!settings.pins) { /* işaretçiler kapalı: yalnızca seçili konum */ } else if (!morph) {
     for (const node of tree[level] || []) place(node, level, level, 1, 1, pins);
   } else {
     const fine = Math.max(morph.from, morph.to), coarse = Math.min(morph.from, morph.to);
@@ -266,9 +268,8 @@ function layoutPins(elapsed) {
 }
 
 /* ---------- bölgeler ---------- */
-const REGION_KEY = "leonida-atlasi:bolgeler";
 const REGION_COLORS = ["#ff4fa8", "#22e1ff", "#ffe14d", "#a98bff", "#7dff9b", "#ff9a3c", "#5c9bff"];
-let regions = null, regionsOn = true, regionAlpha = [0, 0, 0];
+let regions = null, regionAlpha = [0, 0, 0];
 
 async function loadRegions() {
   try {
@@ -291,7 +292,7 @@ async function loadRegions() {
 function regionLevel() { return cam.s < 0.075 ? 0 : cam.s < 0.24 ? 1 : 2; }
 
 function regionAt(wx, wy) {
-  if (!regions || !regionsOn) return "";
+  if (!regions || !settings.regions) return "";
   for (const shape of regions[regionLevel()]) {
     let inside = false;
     for (const rings of shape.polys) for (const r of rings) {
@@ -306,7 +307,7 @@ function regionAt(wx, wy) {
 
 function drawRegions(c, elapsed) {
   if (!regions) return false;
-  const target = regionsOn ? regionLevel() : -1, step = elapsed / 260;
+  const target = settings.regions ? regionLevel() : -1, step = elapsed / 260;
   let fading = false;
   for (let k = 0; k < 3; k++) {
     const goal = k === target ? 1 : 0;
@@ -324,9 +325,11 @@ function drawRegions(c, elapsed) {
     c.setTransform(dpr * cam.s, 0, 0, -dpr * cam.s, dpr * (cx - cam.x * cam.s), dpr * (cy + cam.y * cam.s));
     c.lineJoin = "round";
     for (const shape of regions[k]) {
-      c.globalAlpha = alpha * soft * (night ? 0.13 : 0.2);
-      c.fillStyle = shape.color;
-      c.fill(shape.path, "evenodd");
+      if (settings.regionFill) {
+        c.globalAlpha = alpha * soft * (night ? 0.13 : 0.2);
+        c.fillStyle = shape.color;
+        c.fill(shape.path, "evenodd");
+      }
       c.strokeStyle = shape.color;
       c.globalAlpha = alpha * 0.22;
       c.lineWidth = 5 / cam.s;
@@ -342,7 +345,7 @@ function drawRegions(c, elapsed) {
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.lineJoin = "round";
-    for (const shape of regions[k]) {
+    for (const shape of settings.regionNames ? regions[k] : []) {
       const x = cx + (shape.x - cam.x) * cam.s, y = cy - (shape.y - cam.y) * cam.s;
       if (x < -80 || y < -20 || x > W + 80 || y > H + 20) continue;
       const w = c.measureText(shape.label).width;
@@ -415,7 +418,7 @@ function drawPins(elapsed) {
     }
   }
   c.globalAlpha = 1;
-  if (cam.s < 1.1 || morph) return fading;                    // yakınken adlar
+  if (cam.s < 1.1 || morph || !settings.names) return fading;                    // yakınken adlar
   c.font = "600 12px ui-sans-serif, system-ui, sans-serif";
   c.textAlign = "left";
   c.lineJoin = "round";
@@ -509,7 +512,7 @@ function applyFilters() {
   const terms = fold(state.query).trim().split(/\s+/).filter(Boolean);
   matched = places.filter((p) =>
     (!state.savedOnly || saved.has(p.key)) &&
-    (state.cat >= 0 ? p.c === state.cat : (state.savedOnly || !p.unnamed) && (!state.groups.size || state.groups.has(p.g))) &&
+    (state.cat >= 0 ? p.c === state.cat : (state.savedOnly || settings.unnamed || !p.unnamed) && (!state.groups.size || state.groups.has(p.g))) &&
     terms.every((t) => p.search.includes(t)));
   state.limit = 60;
   buildTree();
@@ -730,6 +733,7 @@ viewport.addEventListener("keydown", (event) => {
   keys[event.key]();
 });
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !$("settings").hidden) { openSettings(false); return; }
   if (event.key === "Escape" && selected && !$("credits").open) select(null);
 });
 
@@ -743,18 +747,31 @@ function setTheme(isNight) {
   night = isNight;
   document.body.classList.toggle("day", !night);
   $("theme").setAttribute("aria-pressed", String(night));
+  if (!$("settings").hidden) syncSettings();
   $("theme").title = night ? "Gündüz haritasına geç" : "Gece haritasına geç";
   try { localStorage.setItem(THEME_KEY, night ? "gece" : "gunduz"); } catch { /* saklanamazsa sorun değil */ }
   invalidate();
 }
 $("theme").addEventListener("click", () => setTheme(!night));
-function setRegions(on) {
-  regionsOn = on;
-  $("regions").setAttribute("aria-pressed", String(on));
-  try { localStorage.setItem(REGION_KEY, on ? "1" : "0"); } catch { /* saklanamazsa sorun değil */ }
-  invalidate();
+function syncSettings() {
+  for (const input of $("settings").querySelectorAll("input")) {
+    input.checked = input.dataset.set === "night" ? night : settings[input.dataset.set];
+  }
 }
-$("regions").addEventListener("click", () => setRegions(!regionsOn));
+function openSettings(open) {
+  $("settings").hidden = !open;
+  $("layers").setAttribute("aria-expanded", String(open));
+  if (open) syncSettings();
+}
+$("layers").addEventListener("click", () => openSettings($("settings").hidden));
+$("settings").addEventListener("change", (event) => {
+  const key = event.target.dataset.set;
+  if (key === "night") { setTheme(event.target.checked); return; }
+  settings[key] = event.target.checked;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch { /* saklanamazsa sorun değil */ }
+  if (key === "unnamed") applyFilters(); else invalidate();
+});
+viewport.addEventListener("pointerdown", () => openSettings(false));
 $("open-credits").addEventListener("click", () => $("credits").showModal());
 $("close-detail").addEventListener("click", () => select(null));
 
@@ -871,9 +888,10 @@ async function start() {
   let theme = "gece";
   try { theme = localStorage.getItem(THEME_KEY) || "gece"; } catch { /* varsayılan gece */ }
   setTheme(theme !== "gunduz");
-  let showRegions = true;
-  try { showRegions = localStorage.getItem(REGION_KEY) !== "0"; } catch { /* varsayılan açık */ }
-  setRegions(showRegions);
+  try {
+    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+    for (const key of Object.keys(settings)) if (typeof stored[key] === "boolean") settings[key] = stored[key];
+  } catch { /* varsayılan ayarlar */ }
   loadRegions();
   new ResizeObserver(resize).observe(viewport);
   resize();
