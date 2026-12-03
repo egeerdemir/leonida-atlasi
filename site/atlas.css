@@ -124,10 +124,10 @@ select { width: 100%; height: 40px; padding: 0 10px; border-radius: 12px; backgr
 .controls .wide { height: 40px; padding: 0 15px; border-radius: 12px; font-size: 13.5px; font-weight: 650; display: inline-flex; align-items: center; gap: 8px; }
 .controls #vice { background: var(--sunset); color: #2a0828; font-weight: 750; box-shadow: 0 8px 28px #ff2e9766; }
 .controls #vice:hover { filter: brightness(1.08); }
-.moon { width: 13px; height: 13px; border-radius: 50%; box-shadow: inset -4px -2px 0 0 var(--sun); transition: box-shadow .4s var(--ease), background .4s; }
-body.day .moon { background: var(--sun); box-shadow: 0 0 10px var(--sun); }
-.t-day, body.day .t-night { display: none; }
-body.day .t-day { display: inline; }
+.moon { width: 13px; height: 13px; border-radius: 50%; background: var(--sun); box-shadow: 0 0 10px var(--sun); transition: box-shadow .4s var(--ease), background .4s; }
+body.day .moon { background: none; box-shadow: inset -4px -2px 0 0 var(--sun); }
+.t-night, body.day .t-day { display: none; }
+body.day .t-night { display: inline; }
 .zoom { display: grid; }
 .zoom button { width: 44px; height: 44px; font-size: 22px; line-height: 1; }
 .zoom button:first-child { border-radius: 12px 12px 0 0; }
