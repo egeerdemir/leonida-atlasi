@@ -2,6 +2,15 @@
 /* Leonida Atlası — bağımlılıksız, canvas tabanlı karo haritası. */
 
 const $ = (id) => document.getElementById(id);
+const VERSION = "6";
+// Tarayıcı eski sayfayı önbellekten, bu dosyayı yenisinden aldıysa düğmeler eksik kalır: sayfayı bir kez taze yükle.
+if (!["pins", "layers", "settings", "theme", "coords"].every($)) {
+  let tried = false;
+  try { tried = sessionStorage.getItem("leonida-atlasi:yenile") === VERSION; sessionStorage.setItem("leonida-atlasi:yenile", VERSION); } catch { tried = true; }
+  if (!tried) location.replace(location.pathname + "?v=" + Date.now() + location.hash);
+  document.body.classList.add("ready");
+  throw new Error("Sayfa eski sürümde kaldı; yenilemek gerekiyor.");
+}
 const viewport = $("viewport");
 const canvas = $("map");
 const ctx = canvas.getContext("2d", { alpha: false });
@@ -273,7 +282,7 @@ let regions = null, regionAlpha = [0, 0, 0];
 
 async function loadRegions() {
   try {
-    const response = await fetch("data/bolgeler.json");
+    const response = await fetch("data/bolgeler.json?v=" + VERSION);
     if (!response.ok) return;
     const data = await response.json();
     regions = data.levels.map((shapes) => shapes.map(([name, color, at, km2, polys]) => {
@@ -844,7 +853,7 @@ async function start() {
   setPanel(!mobile());
   let data;
   try {
-    const response = await fetch("data/atlas.json");
+    const response = await fetch("data/atlas.json?v=" + VERSION);
     if (!response.ok) throw new Error(response.status);
     data = await response.json();
   } catch {
