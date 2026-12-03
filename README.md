@@ -38,7 +38,7 @@ python3 tools/build.py gtadb data-kaynak/places.json
 
 | İçerik | Kaynak | Koşul |
 |---|---|---|
-| Harita karoları (`site/tiles`) | GTA VI Map Tiles (CC BY 4.0) — https://map.gtadb.org, GTADB.ORG ve katkı verenler | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Karolar değiştirilmedi; en yakın düzeyin yalnızca konum bulunan karoları alındı. |
+| Harita karoları (`site/tiles`) | GTA VI Map Tiles (CC BY 4.0) — https://map.gtadb.org, GTADB.ORG ve katkı verenler | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Karolar değiştirilmedi. |
 | Binalar ve gerçek hayattaki karşılıkları | GTA VI Landmarks Data (CC BY 4.0) — https://map.gtadb.org | CC BY 4.0. Koordinatlar GTA6Help tarafından tam metreye yuvarlanmış. |
 | Koleksiyonlar, etkinlikler, dükkânlar, yarışlar | [GTAVIMap by jeanropke](https://jeanropke.github.io/GTAVIMap/) | Veriler, oyunun sahiplerinin hakları saklı kalmak üzere yeniden kullanılabilir. |
 | Giyim mağazaları, araba buluşmaları, birleştirilmiş veri dosyası | [GTA6Help harita verisi](https://gta6help.com/map/data/) | Atıf ve bağlantı ile serbest. |

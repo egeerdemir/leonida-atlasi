@@ -23,7 +23,7 @@ const wanted = new Map();                  // bu karede istenen karolar -> önce
 const pointers = new Map();
 const stats = { loaded: [0, 0, 0, 0, 0, 0, 0], failed: 0 };
 
-let W = 0, H = 0, dpr = 1, minScale = 0.02;
+let W = 0, H = 0, dpr = 1, minScale = 0.02, maxScale = 2;
 let masks = [];
 let places = [], byKey = new Map(), cats = [], groups = [];
 let matched = [], pins = [], selected = null;
@@ -70,7 +70,7 @@ function fit(b) {
   return { x: (b.w + b.e) / 2, y: (b.s + b.n) / 2, s };
 }
 function limit() {
-  cam.s = clamp(cam.s, minScale, 3);
+  cam.s = clamp(cam.s, minScale, maxScale);
   cam.x = clamp(cam.x, BOUNDS.w - 800, BOUNDS.e + 800);
   cam.y = clamp(cam.y, BOUNDS.s - 800, BOUNDS.n + 800);
 }
@@ -88,14 +88,14 @@ function zoomBy(factor, ax, ay) {
   flyAnim = inertia = null;
   const from = zoomAnim ? zoomAnim.s : cam.s;
   zoomAnim = {
-    s: clamp(from * factor, minScale, 3), ax, ay,
+    s: clamp(from * factor, minScale, maxScale), ax, ay,
     wx: cam.x + (ax - cx) / cam.s, wy: cam.y - (ay - cy) / cam.s,
   };
   invalidate();
 }
 function flyTo(x, y, s, instant) {
   stopMotion();
-  s = clamp(s, minScale, 3);
+  s = clamp(s, minScale, maxScale);
   if (instant || matchMedia("(prefers-reduced-motion: reduce)").matches) {
     cam.x = x; cam.y = y; cam.s = s;
   } else {
@@ -143,7 +143,6 @@ function pump() {
     };
     img.src = "tiles/" + z + "/" + key + ".jpg";
   }
-  wanted.clear();
 }
 function trimCache() {
   if (tiles.size <= 700) return;
@@ -165,6 +164,7 @@ function drawTiles() {
   const ox = cx * dpr - (cam.x + WORLD) * k, oy = cy * dpr - (WORLD - cam.y) * k;
   const midC = (c0 + c1) / 2, midR = (r0 + r1) / 2;
 
+  wanted.clear();                                          // eski görünümün istekleri düşsün
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = SEA;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -340,6 +340,7 @@ function resize() {
   canvas.height = Math.round(H * dpr);
   const whole = fit(BOUNDS);
   minScale = whole.s * 0.7;
+  maxScale = clamp(4 / dpr, 1.5, 4);                        // en yakın düzeyin en çok 2 katı
   if (first) Object.assign(cam, whole);
   invalidate();
 }
@@ -435,7 +436,7 @@ function select(p, fly) {
     history.replaceState(null, "", "#yer=" + encodeURIComponent(p.key));
     if (fly) {
       if (mobile()) setPanel(false);
-      flyTo(p.x, p.y, Math.max(cam.s, 1));
+      flyTo(p.x, p.y, Math.max(cam.s, Math.min(1, maxScale)));
     }
   } else if (location.hash) history.replaceState(null, "", location.pathname + location.search);
   for (const b of $("results").querySelectorAll("button[data-key]")) {
@@ -509,7 +510,7 @@ viewport.addEventListener("pointermove", (event) => {
     const mx1 = (next.x + other.x) / 2, my1 = (next.y + other.y) / 2;
     if (before > 8 && after > 8) {
       const wx = cam.x + (mx0 - cx) / cam.s, wy = cam.y - (my0 - cy) / cam.s;
-      cam.s = clamp(cam.s * after / before, minScale, 3);
+      cam.s = clamp(cam.s * after / before, minScale, maxScale);
       cam.x = wx - (mx1 - cx) / cam.s;
       cam.y = wy + (my1 - cy) / cam.s;
       invalidate();

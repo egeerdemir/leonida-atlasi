@@ -8,9 +8,9 @@ Kullanım:
                    (git sparse-checkout set maps/tiles/6/day yeterli)
     <places.json>  https://gta6help.com/map/data/places.json dosyasının kopyası
 
-Karolar değiştirilmeden kopyalanır. z0–z5 eksiksiz alınır; z6 (0,5 m/piksel)
-yalnızca bir konumun 50 m çevresindeki karolar için alınır, çünkü tamamı
-barındırma sınırlarını aşıyor.
+Karolar değiştirilmeden kopyalanır; yedi düzeyin (z0–z6) tamamı alınır.
+Barındırma sınırı dar olursa Z6_RADIUS ile en yakın düzey, yalnızca bir
+konumun o kadar metre çevresindeki karolarla sınırlanabilir.
 """
 import base64
 import json
@@ -20,7 +20,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, "site")
-Z6_RADIUS = 50  # metre
+Z6_RADIUS = None  # metre; None = z6'nın tamamı
 
 GROUPS = {
     "Landmarks": "Şehir ve yapılar",
@@ -114,7 +114,7 @@ def main():
     shutil.rmtree(tiles_dst, ignore_errors=True)
     masks, total, size = {}, 0, 0
     wanted6 = set()
-    for p in items:
+    for p in (items if Z6_RADIUS else []):
         c0 = int((p["x"] - Z6_RADIUS + 16384) // 128)
         c1 = int((p["x"] + Z6_RADIUS + 16384) // 128)
         r0 = int((16384 - p["y"] - Z6_RADIUS) // 128)
@@ -130,7 +130,7 @@ def main():
             if not name.endswith(".jpg"):
                 continue
             _, r, c = (int(v) for v in name[:-4].split(","))  # z,satır,sütun
-            if z == 6 and (c, r) not in wanted6:
+            if z == 6 and Z6_RADIUS and (c, r) not in wanted6:
                 continue
             shutil.copyfile(os.path.join(tiles_src, str(z), name), os.path.join(tiles_dst, str(z), name))
             i = r * n + c
