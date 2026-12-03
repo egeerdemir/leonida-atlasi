@@ -128,6 +128,9 @@ select { width: 100%; height: 40px; padding: 0 10px; border-radius: 12px; backgr
 body.day .moon { background: none; box-shadow: inset -4px -2px 0 0 var(--sun); }
 .t-night, body.day .t-day { display: none; }
 body.day .t-night { display: inline; }
+.dot { width: 11px; height: 11px; border-radius: 3px; border: 1.5px solid var(--muted); transition: all .3s var(--ease); }
+[aria-pressed="true"] > .dot { border-color: var(--cyan); background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+#regions[aria-pressed="false"] { color: var(--muted); }
 .zoom { display: grid; }
 .zoom button { width: 44px; height: 44px; font-size: 22px; line-height: 1; }
 .zoom button:first-child { border-radius: 12px 12px 0 0; }
