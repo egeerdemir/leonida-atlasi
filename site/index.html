@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1a24">
+  <meta name="description" content="GTA VI Leonida haritası: 10.000'den fazla konum, arama, kategori filtreleri ve yer imleri. Hayran yapımı, Türkçe.">
+  <title>Leonida Atlası · GTA VI haritası</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f1a24'/%3E%3Cpath d='M10 7v18h13' fill='none' stroke='%23ff8a5c' stroke-width='4' stroke-linecap='square'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="atlas.css">
+  <script defer src="atlas.js"></script>
+</head>
+<body>
+  <main class="atlas" id="atlas">
+    <section class="viewport" id="viewport" tabindex="0" aria-label="Leonida haritası. Ok tuşlarıyla kaydır, artı ve eksi ile yakınlaştır.">
+      <canvas id="map"></canvas>
+    </section>
+
+    <aside class="panel" id="panel" aria-label="Konumlar">
+      <header class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <div>
+          <h1>Leonida Atlası</h1>
+          <p>GTA VI · hayran yapımı harita</p>
+        </div>
+        <button class="ghost" id="panel-toggle" type="button" aria-controls="panel-body" aria-expanded="true" aria-label="Paneli aç veya kapat">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg>
+        </button>
+      </header>
+
+      <div class="panel-body" id="panel-body">
+        <label class="search">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13.5 13.5L17 17"/></svg>
+          <input id="query" type="search" placeholder="Stockyard, kulüp, Jack of Hearts…" aria-label="Konum, mahalle veya kategori ara" autocomplete="off" spellcheck="false">
+        </label>
+
+        <div class="chips" id="groups" role="group" aria-label="Kategori grupları"></div>
+
+        <select id="category" aria-label="Kategori"></select>
+
+        <div class="tabs" role="tablist">
+          <button id="tab-all" role="tab" type="button" aria-selected="true">Keşfet</button>
+          <button id="tab-saved" role="tab" type="button" aria-selected="false">Yer imleri <span id="saved-count"></span></button>
+          <span class="count" id="count" aria-live="polite"></span>
+        </div>
+
+        <p class="notice" id="notice" role="status">Konumlar yükleniyor…</p>
+        <ul class="results" id="results"></ul>
+      </div>
+    </aside>
+
+    <div class="controls" aria-label="Harita kontrolleri">
+      <button id="vice" class="wide" type="button" title="Vice City'ye git">Vice City</button>
+      <button id="reset" class="wide" type="button" title="Bütün Leonida'yı göster">Tüm harita</button>
+      <div class="zoom">
+        <button id="zoom-in" type="button" aria-label="Yakınlaştır" title="Yakınlaştır">+</button>
+        <button id="zoom-out" type="button" aria-label="Uzaklaştır" title="Uzaklaştır">−</button>
+      </div>
+    </div>
+
+    <div class="scale" id="scale" aria-hidden="true"><i></i><span></span></div>
+    <div class="toast" id="toast" role="status" hidden></div>
+
+    <section class="detail" id="detail" aria-label="Konum ayrıntısı" hidden>
+      <div class="detail-top">
+        <span class="tag" id="detail-type"></span>
+        <button class="ghost" id="close-detail" type="button" aria-label="Ayrıntıyı kapat">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+        </button>
+      </div>
+      <h2 id="detail-title"></h2>
+      <p id="detail-area"></p>
+      <dl id="detail-facts"></dl>
+      <div class="detail-actions">
+        <button id="bookmark" type="button"></button>
+        <button id="share" class="quiet" type="button">Bağlantıyı kopyala</button>
+      </div>
+    </section>
+
+    <button class="credit-link" id="open-credits" type="button">Kaynaklar ve lisanslar</button>
+
+    <dialog id="credits" aria-labelledby="credits-title">
+      <form method="dialog">
+        <h2 id="credits-title">Kaynaklar ve lisanslar</h2>
+        <p>Leonida Atlası hayran yapımı, ticari olmayan bir haritadır. Rockstar Games veya Take-Two Interactive ile bağlantısı yoktur. Grand Theft Auto, oyunun haritası ve içindeki adlar hak sahiplerine aittir.</p>
+        <h3>Harita karoları</h3>
+        <p><a href="https://map.gtadb.org" target="_blank" rel="noopener">GTA VI Map Tiles (CC BY 4.0) — https://map.gtadb.org</a>, GTADB.ORG ve katkı verenler. Lisans: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Atıf 4.0</a>. Karolar <a href="https://github.com/rolux/gtadb.org" target="_blank" rel="noopener">GitHub deposundan</a> alındı ve içerikleri değiştirilmedi. En yakın düzey (0,5 m/piksel) yalnızca konum bulunan bölgeler için barındırılıyor.</p>
+        <h3>Konum verisi</h3>
+        <p>Konumlar <a href="https://gta6help.com/map/data/" target="_blank" rel="noopener">GTA6Help harita verisinden</a> (<span id="data-date"></span> sürümü) derlendi. Üç kaynağa dayanıyor:</p>
+        <ul>
+          <li><a href="https://map.gtadb.org" target="_blank" rel="noopener">GTA VI Landmarks Data (CC BY 4.0) — https://map.gtadb.org</a>. Binalar, gerçek hayattaki karşılıkları, havaalanları, marinalar, güvenli evler. Koordinatlar tam metreye yuvarlanmış.</li>
+          <li><a href="https://jeanropke.github.io/GTAVIMap/" target="_blank" rel="noopener">GTAVIMap by jeanropke</a>. Koleksiyonlar, etkinlikler, dükkânlar, yarışlar. Kendi koşulu: veriler, oyunun sahiplerinin hakları saklı kalmak üzere yeniden kullanılabilir.</li>
+          <li><a href="https://gta6help.com/map/data/" target="_blank" rel="noopener">GTA6Help</a>. Giyim mağazaları ve araba buluşmaları (yaklaşık konum). Atıf ve bağlantı ile serbest.</li>
+        </ul>
+        <p>Bu sitede yapılan değişiklikler: kategori adları Türkçeye çevrildi, kayıtlar tek dosyada birleştirildi. Konumlar topluluk verisidir, hatalı olabilir.</p>
+        <button type="submit">Kapat</button>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>
