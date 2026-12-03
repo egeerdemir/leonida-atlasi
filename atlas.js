@@ -30,7 +30,7 @@ let matched = [], pins = [], selected = null;
 let saved = loadSaved();
 let raf = 0, fallback = 0, lastTime = 0, activeLoads = 0;
 let zoomAnim = null, flyAnim = null, inertia = null;
-let moved = false, lastMove = null, listTimer = 0, toastTimer = 0;
+let moved = false, trail = [], listTimer = 0, toastTimer = 0;
 
 /* ---------- yardımcılar ---------- */
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -71,8 +71,8 @@ function fit(b) {
 }
 function limit() {
   cam.s = clamp(cam.s, minScale, maxScale);
-  cam.x = clamp(cam.x, BOUNDS.w - 800, BOUNDS.e + 800);
-  cam.y = clamp(cam.y, BOUNDS.s - 800, BOUNDS.n + 800);
+  cam.x = clamp(cam.x, BOUNDS.w, BOUNDS.e);                // ada hep görüş alanında kalsın
+  cam.y = clamp(cam.y, BOUNDS.s, BOUNDS.n);
 }
 function stopMotion() { zoomAnim = flyAnim = inertia = null; }
 function invalidate() {
@@ -316,7 +316,7 @@ function frame(time) {
     cam.x = a.wx - (a.ax - cx) / cam.s;
     cam.y = a.wy + (a.ay - cy) / cam.s;
   } else if (inertia) {
-    const decay = Math.exp(-dt / 280);
+    const decay = Math.exp(-dt / 160);
     cam.x -= inertia.vx * dt / cam.s;
     cam.y += inertia.vy * dt / cam.s;
     inertia.vx *= decay; inertia.vy *= decay;
@@ -481,7 +481,7 @@ viewport.addEventListener("pointerdown", (event) => {
   moved = pointers.size > 0;
   const p = local(event);
   pointers.set(event.pointerId, { ...p, sx: p.x, sy: p.y });
-  lastMove = { t: performance.now(), vx: 0, vy: 0 };
+  trail = [{ t: performance.now(), x: p.x, y: p.y }];
   viewport.setPointerCapture(event.pointerId);
 });
 viewport.addEventListener("pointermove", (event) => {
@@ -498,8 +498,9 @@ viewport.addEventListener("pointermove", (event) => {
       viewport.classList.add("dragging");
       const dx = next.x - prev.x, dy = next.y - prev.y;
       cam.x -= dx / cam.s; cam.y += dy / cam.s;
-      const now = performance.now(), dt = Math.max(1, now - lastMove.t);
-      lastMove = { t: now, vx: lastMove.vx * 0.5 + (dx / dt) * 0.5, vy: lastMove.vy * 0.5 + (dy / dt) * 0.5 };
+      const now = performance.now();
+      trail.push({ t: now, x: next.x, y: next.y });
+      while (trail.length > 2 && now - trail[0].t > 120) trail.shift();
       invalidate();
     }
   } else if (pointers.size === 2) {
@@ -526,9 +527,17 @@ function release(event) {
   if (!moved) {
     const p = local(event);
     tap(p.x, p.y);
-  } else if (lastMove && performance.now() - lastMove.t < 80 && Math.hypot(lastMove.vx, lastMove.vy) > 0.15) {
-    inertia = { vx: lastMove.vx, vy: lastMove.vy };
-    invalidate();
+  } else if (trail.length > 1) {
+    // Son 120 ms'deki ortalama hız; bırakmadan önce durulduysa atalet yok.
+    const first = trail[0], last = trail[trail.length - 1], now = performance.now();
+    const dt = Math.max(60, last.t - first.t);
+    let vx = (last.x - first.x) / dt, vy = (last.y - first.y) / dt;
+    const speed = Math.hypot(vx, vy);
+    if (now - last.t < 60 && speed > 0.2) {
+      const cap = Math.min(1, 1.5 / speed);
+      inertia = { vx: vx * cap, vy: vy * cap };
+      invalidate();
+    }
   }
 }
 viewport.addEventListener("pointerup", release);
