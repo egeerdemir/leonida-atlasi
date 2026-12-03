@@ -364,7 +364,7 @@ function renderList(resetScroll) {
   const term = fold(state.query).trim();
   for (const p of matched) {
     p.d = Math.hypot(p.x - cam.x, p.y - cam.y);
-    p.rank = !term ? 0 : p.nameFold.startsWith(term) ? 0 : p.nameFold.includes(term) ? 1 : 2;
+    p.rank = !term || p.nameFold === term ? 0 : p.nameFold.startsWith(term) ? 1 : p.nameFold.includes(term) ? 2 : 3;
   }
   const sorted = [...matched].sort((a, b) => a.rank - b.rank || a.d - b.d);
   const list = $("results");
