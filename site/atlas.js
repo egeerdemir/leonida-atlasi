@@ -265,10 +265,110 @@ function layoutPins(elapsed) {
   return !!morph;
 }
 
-function drawPins() {
+/* ---------- bölgeler ---------- */
+const REGION_KEY = "leonida-atlasi:bolgeler";
+const REGION_COLORS = ["#ff4fa8", "#22e1ff", "#ffe14d", "#a98bff", "#7dff9b", "#ff9a3c", "#5c9bff"];
+let regions = null, regionsOn = true, regionAlpha = [0, 0, 0];
+
+async function loadRegions() {
+  try {
+    const response = await fetch("data/bolgeler.json");
+    if (!response.ok) return;
+    const data = await response.json();
+    regions = data.levels.map((shapes) => shapes.map(([name, color, at, km2, polys]) => {
+      const path = new Path2D();
+      for (const rings of polys) for (const ring of rings) {
+        path.moveTo(ring[0], ring[1]);
+        for (let i = 2; i < ring.length; i += 2) path.lineTo(ring[i], ring[i + 1]);
+        path.closePath();
+      }
+      return { name, label: name.toLocaleUpperCase("en"), color: REGION_COLORS[color], x: at[0], y: at[1], size: Math.sqrt(km2) * 1000, polys, path };
+    }));
+    invalidate();
+  } catch { /* bölgeler olmadan da harita çalışır */ }
+}
+
+function regionLevel() { return cam.s < 0.075 ? 0 : cam.s < 0.24 ? 1 : 2; }
+
+function regionAt(wx, wy) {
+  if (!regions || !regionsOn) return "";
+  for (const shape of regions[regionLevel()]) {
+    let inside = false;
+    for (const rings of shape.polys) for (const r of rings) {
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+        if ((r[i + 1] > wy) !== (r[j + 1] > wy) && wx < (r[j] - r[i]) * (wy - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) inside = !inside;
+      }
+    }
+    if (inside) return shape.name;
+  }
+  return "";
+}
+
+function drawRegions(c, elapsed) {
+  if (!regions) return false;
+  const target = regionsOn ? regionLevel() : -1, step = elapsed / 260;
+  let fading = false;
+  for (let k = 0; k < 3; k++) {
+    const goal = k === target ? 1 : 0;
+    if (regionAlpha[k] !== goal) {
+      regionAlpha[k] = goal > regionAlpha[k] ? Math.min(1, regionAlpha[k] + step) : Math.max(0, regionAlpha[k] - step);
+      if (regionAlpha[k] !== goal) fading = true;
+    }
+  }
+  const { cx, cy } = center();
+  const soft = clamp(1.6 - cam.s, 0.25, 1);                    // yakında dolgu geri çekilsin
+  const boxes = [];
+  for (let k = 0; k < 3; k++) {
+    const alpha = regionAlpha[k];
+    if (!alpha) continue;
+    c.setTransform(dpr * cam.s, 0, 0, -dpr * cam.s, dpr * (cx - cam.x * cam.s), dpr * (cy + cam.y * cam.s));
+    c.lineJoin = "round";
+    for (const shape of regions[k]) {
+      c.globalAlpha = alpha * soft * (night ? 0.13 : 0.2);
+      c.fillStyle = shape.color;
+      c.fill(shape.path, "evenodd");
+      c.strokeStyle = shape.color;
+      c.globalAlpha = alpha * 0.22;
+      c.lineWidth = 5 / cam.s;
+      c.stroke(shape.path);
+      c.globalAlpha = alpha * 0.9;
+      c.lineWidth = 1.25 / cam.s;
+      c.stroke(shape.path);
+    }
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const big = k === 0;
+    c.font = (big ? "800 13px" : "700 11px") + " ui-sans-serif, system-ui, sans-serif";
+    if ("letterSpacing" in c) c.letterSpacing = big ? "3px" : "2px";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.lineJoin = "round";
+    for (const shape of regions[k]) {
+      const x = cx + (shape.x - cam.x) * cam.s, y = cy - (shape.y - cam.y) * cam.s;
+      if (x < -80 || y < -20 || x > W + 80 || y > H + 20) continue;
+      const w = c.measureText(shape.label).width;
+      if (shape.size * cam.s < w * 0.55) continue;                // bölge yazıdan küçükse yazma
+      const box = [x - w / 2 - 6, y - 10, x + w / 2 + 6, y + 10];
+      if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+      boxes.push(box);
+      c.globalAlpha = alpha * 0.85;
+      c.lineWidth = 4;
+      c.strokeStyle = "#160a2b";
+      c.strokeText(shape.label, x, y);
+      c.globalAlpha = alpha;
+      c.fillStyle = shape.color;
+      c.fillText(shape.label, x, y);
+    }
+    if ("letterSpacing" in c) c.letterSpacing = "0px";
+  }
+  c.globalAlpha = 1;
+  return fading;
+}
+
+function drawPins(elapsed) {
   const c = pctx;
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
+  const fading = drawRegions(c, elapsed);
   c.textAlign = "center";
   c.textBaseline = "middle";
   const all = ghosts.length ? ghosts.concat(pins) : pins;
@@ -315,7 +415,7 @@ function drawPins() {
     }
   }
   c.globalAlpha = 1;
-  if (cam.s < 1.1 || morph) return;                           // yakınken adlar
+  if (cam.s < 1.1 || morph) return fading;                    // yakınken adlar
   c.font = "600 12px ui-sans-serif, system-ui, sans-serif";
   c.textAlign = "left";
   c.lineJoin = "round";
@@ -333,6 +433,7 @@ function drawPins() {
     c.fillStyle = night ? "#fff4fb" : "#1b0b33";
     c.fillText(name, x, pin.y);
   }
+  return fading;
 }
 
 function drawScale() {
@@ -381,7 +482,7 @@ function frame(time) {
   limit();
   drawTiles();
   if (layoutPins(elapsed)) moving = true;
-  drawPins();
+  if (drawPins(elapsed)) moving = true;
   drawScale();
   pump();
   trimCache();
@@ -550,7 +651,8 @@ viewport.addEventListener("pointermove", (event) => {
     if (event.pointerType === "mouse") {
       viewport.classList.toggle("pointing", !!pinAt(next.x, next.y));
       const c = center();
-      $("coords").textContent = "x " + Math.round(cam.x + (next.x - c.cx) / cam.s) + " · y " + Math.round(cam.y - (next.y - c.cy) / cam.s);
+      const wx = cam.x + (next.x - c.cx) / cam.s, wy = cam.y - (next.y - c.cy) / cam.s, zone = regionAt(wx, wy);
+      $("coords").textContent = (zone ? zone + " · " : "") + "x " + Math.round(cam.x + (next.x - c.cx) / cam.s) + " · y " + Math.round(cam.y - (next.y - c.cy) / cam.s);
     }
     return;
   }
@@ -646,6 +748,13 @@ function setTheme(isNight) {
   invalidate();
 }
 $("theme").addEventListener("click", () => setTheme(!night));
+function setRegions(on) {
+  regionsOn = on;
+  $("regions").setAttribute("aria-pressed", String(on));
+  try { localStorage.setItem(REGION_KEY, on ? "1" : "0"); } catch { /* saklanamazsa sorun değil */ }
+  invalidate();
+}
+$("regions").addEventListener("click", () => setRegions(!regionsOn));
 $("open-credits").addEventListener("click", () => $("credits").showModal());
 $("close-detail").addEventListener("click", () => select(null));
 
@@ -762,6 +871,10 @@ async function start() {
   let theme = "gece";
   try { theme = localStorage.getItem(THEME_KEY) || "gece"; } catch { /* varsayılan gece */ }
   setTheme(theme !== "gunduz");
+  let showRegions = true;
+  try { showRegions = localStorage.getItem(REGION_KEY) !== "0"; } catch { /* varsayılan açık */ }
+  setRegions(showRegions);
+  loadRegions();
   new ResizeObserver(resize).observe(viewport);
   resize();
   setTimeout(() => document.body.classList.add("ready"), 650);

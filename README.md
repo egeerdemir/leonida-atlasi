@@ -47,3 +47,7 @@ Bu projede yapılan değişiklikler: kategori adları Türkçeye çevrildi, kay�
 Sitenin kendi kodu (`site/atlas.js`, `site/atlas.css`, `site/index.html`, `tools/build.py`) MIT lisanslıdır.
 
 Grand Theft Auto, oyunun haritası ve içindeki adlar Take-Two Interactive ve Rockstar Games'e aittir.
+
+## Bölge sınırları
+
+`site/data/bolgeler.json`, `python3 tools/bolgeler.py` ile üretilir (numpy, scipy, pillow, shapely, matplotlib gerekir). Hazır bir sınır verisi olmadığı için ilçe, kasaba ve semt sınırları GTADB.ORG binalarının yer etiketlerinden türetilir; yaklaşık bir tahmindir, resmî sınır değildir.
