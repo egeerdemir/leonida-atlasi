@@ -5,6 +5,8 @@ const $ = (id) => document.getElementById(id);
 const viewport = $("viewport");
 const canvas = $("map");
 const ctx = canvas.getContext("2d", { alpha: false });
+const pinCanvas = $("pins");
+const pctx = pinCanvas.getContext("2d");
 const panel = $("panel");
 
 const WORLD = 16384;                       // dünya ızgarası ±16384 m
@@ -13,7 +15,8 @@ const BOUNDS = { w: -10400, e: 3200, s: -8200, n: 10400 };
 const VICE = { w: -4200, e: 3000, s: -3100, n: 3700 };
 const SEA = "#2f90b0";
 const SAVED_KEY = "leonida-atlasi:yer-imleri";
-const GROUP_COLORS = ["#8c98ff", "#ff8a5c", "#f2b705", "#f277b3", "#2fc4b2", "#8fd14f", "#ff6b5e", "#b58cf0", "#4db8ff", "#d2a679"];
+const GROUP_COLORS = ["#a98bff", "#ff9a3c", "#ffe14d", "#ff4fa8", "#22e1ff", "#7dff9b", "#ff5c6c", "#d16bff", "#5c9bff", "#ffb6a3"];
+const THEME_KEY = "leonida-atlasi:tema";
 const SOURCES = ["GTAVIMap by jeanropke", "GTA VI Landmarks Data (CC BY 4.0), map.gtadb.org", "GTA6Help"];
 
 const cam = { x: -3600, y: 1100, s: 0.05 };
@@ -31,6 +34,7 @@ let saved = loadSaved();
 let raf = 0, fallback = 0, lastTime = 0, activeLoads = 0;
 let zoomAnim = null, flyAnim = null, inertia = null;
 let moved = false, trail = [], listTimer = 0, toastTimer = 0;
+let night = true;
 
 /* ---------- yardımcılar ---------- */
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -195,87 +199,139 @@ function drawTiles() {
 }
 
 /* ---------- işaretçiler ---------- */
-function clusterPins() {
+// Gruplar kademeli bir ağaçta tutulur: her düzeydeki grup, bir alt düzeydeki
+// grupların birleşimidir. Düzey değişince işaretçiler üst gruptan kendi
+// yerlerine doğru kayar; böylece yakınlaşırken hiçbir nokta zıplamaz.
+const BASE_SCALE = 0.03, RAW = 6;
+let tree = [], level = -1, morph = null, ghosts = [];
+
+function buildTree() {
+  tree = [];
+  tree[RAW] = matched.map((p) => ({ x: p.x, y: p.y, n: 1, p, up: null }));
+  for (let k = RAW - 1; k >= 0; k--) {
+    const cell = 74 / (BASE_SCALE * 2 ** k), grid = new Map(), out = [];
+    for (const child of tree[k + 1]) {
+      const key = (Math.floor(child.x / cell) + 40000) * 100000 + Math.floor(child.y / cell) + 40000;
+      let node = grid.get(key);
+      if (!node) { node = { x: 0, y: 0, n: 0, p: child.p, up: null }; grid.set(key, node); out.push(node); }
+      node.x += child.x * child.n; node.y += child.y * child.n; node.n += child.n;
+      child.up = node;
+    }
+    for (const node of out) { node.x /= node.n; node.y /= node.n; }
+    tree[k] = out;
+  }
+  level = -1;
+  morph = null;
+}
+
+function layoutPins(elapsed) {
   const { cx, cy } = center();
-  const quant = 2 ** (Math.round(Math.log2(cam.s) * 2) / 2);
-  const cell = cam.s >= 1.4 ? 0 : 92 / quant;               // metre; yakınken gruplama yok
-  const grid = new Map();
+  const v = cam.s >= (level === RAW ? 1.25 : 1.55) ? RAW : clamp(Math.log2(cam.s / BASE_SCALE), 0, RAW - 1);
+  if (level < 0) level = Math.round(v);
+  else if (Math.abs(v - level) > 0.62) {
+    const next = Math.round(v);
+    morph = { from: level, to: next, t: 0 };
+    level = next;
+  }
+  if (morph) {
+    morph.t += elapsed / 280;
+    if (morph.t >= 1) morph = null;
+  }
   pins = [];
-  for (const p of matched) {
-    const x = cx + (p.x - cam.x) * cam.s, y = cy - (p.y - cam.y) * cam.s;
-    if (x < -30 || y < -30 || x > W + 30 || y > H + 30) continue;
-    if (p === selected) continue;
-    if (!cell) { pins.push({ x, y, n: 1, p, r: 7 }); continue; }
-    const key = Math.floor(p.x / cell) * 131071 + Math.floor(p.y / cell);
-    const hit = grid.get(key);
-    if (hit) { hit.n++; hit.wx += p.x; hit.wy += p.y; }
-    else grid.set(key, { n: 1, wx: p.x, wy: p.y, p });
+  ghosts = [];
+  const place = (node, k, toward, f, alpha, list) => {
+    let wx = node.x, wy = node.y;
+    if (f < 1) {
+      let a = node;
+      for (let i = k; i > toward; i--) a = a.up;
+      wx = a.x + (node.x - a.x) * f; wy = a.y + (node.y - a.y) * f;
+    }
+    const x = cx + (wx - cam.x) * cam.s, y = cy - (wy - cam.y) * cam.s;
+    if (x < -40 || y < -40 || x > W + 40 || y > H + 40) return;
+    if (node.n === 1 && node.p === selected) return;
+    list.push({ x, y, n: node.n, p: node.p, a: alpha, r: node.n === 1 ? (k === RAW ? 7 : 6) : 10 + Math.min(10, Math.log2(node.n) * 1.2) });
+  };
+  if (!morph) {
+    for (const node of tree[level] || []) place(node, level, level, 1, 1, pins);
+  } else {
+    const fine = Math.max(morph.from, morph.to), coarse = Math.min(morph.from, morph.to);
+    const e = morph.t < 0.5 ? 2 * morph.t * morph.t : 1 - (-2 * morph.t + 2) ** 2 / 2;
+    const f = morph.to > morph.from ? e : 1 - e;            // 1 = kendi yerinde, 0 = üst grupta
+    const fineList = morph.to === fine ? pins : ghosts, coarseList = morph.to === fine ? ghosts : pins;
+    for (const node of tree[coarse]) place(node, coarse, coarse, 1, 1 - f, coarseList);
+    for (const node of tree[fine]) place(node, fine, coarse, f, f, fineList);
   }
-  for (const g of grid.values()) {
-    if (g.n === 1) pins.push({ x: cx + (g.p.x - cam.x) * cam.s, y: cy - (g.p.y - cam.y) * cam.s, n: 1, p: g.p, r: 6 });
-    else pins.push({ x: cx + (g.wx / g.n - cam.x) * cam.s, y: cy - (g.wy / g.n - cam.y) * cam.s, n: g.n, p: g.p, r: 9 + Math.min(9, Math.log2(g.n) * 1.15) });
-  }
-  if (selected) pins.push({ x: cx + (selected.x - cam.x) * cam.s, y: cy - (selected.y - cam.y) * cam.s, n: 1, p: selected, r: 10, sel: true });
+  if (selected) pins.push({ x: cx + (selected.x - cam.x) * cam.s, y: cy - (selected.y - cam.y) * cam.s, n: 1, p: selected, r: 10, a: 1, sel: true });
+  return !!morph;
 }
 
 function drawPins() {
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  for (const pin of pins) {                                   // önce gruplar
+  const c = pctx;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, W, H);
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  const all = ghosts.length ? ghosts.concat(pins) : pins;
+  for (const pin of all) {                                    // önce gruplar
     if (pin.n === 1) continue;
-    ctx.beginPath();
-    ctx.arc(pin.x, pin.y, pin.r, 0, 6.2832);
-    ctx.fillStyle = "#0f1a24d0";
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = "#f3efe6cc";
-    ctx.stroke();
-    ctx.fillStyle = "#f3efe6";
-    ctx.font = "700 " + (pin.n > 99 ? 10 : 11) + "px system-ui, sans-serif";
-    ctx.fillText(pin.n > 999 ? (pin.n / 1000).toFixed(1).replace(".", ",") + "b" : String(pin.n), pin.x, pin.y + 0.5);
+    c.globalAlpha = pin.a;
+    c.beginPath();
+    c.arc(pin.x, pin.y, pin.r + 4, 0, 6.2832);
+    c.fillStyle = "#ff2e9738";
+    c.fill();
+    c.beginPath();
+    c.arc(pin.x, pin.y, pin.r, 0, 6.2832);
+    c.fillStyle = "#1b0b33f2";
+    c.fill();
+    c.lineWidth = 1.75;
+    c.strokeStyle = "#ff4fa8";
+    c.stroke();
+    c.fillStyle = "#fff4fb";
+    c.font = "700 " + (pin.n > 99 ? 10 : 11) + "px ui-sans-serif, system-ui, sans-serif";
+    c.fillText(pin.n > 999 ? (pin.n / 1000).toFixed(1).replace(".", ",") + "b" : String(pin.n), pin.x, pin.y + 0.5);
   }
-  for (const pin of pins) {
+  for (const pin of all) {
     if (pin.n > 1) continue;
-    const star = saved.has(pin.p.key);
+    c.globalAlpha = pin.a;
     if (pin.sel) {
-      ctx.beginPath();
-      ctx.arc(pin.x, pin.y, 17, 0, 6.2832);
-      ctx.fillStyle = "#ff8a5c44";
-      ctx.fill();
+      c.beginPath();
+      c.arc(pin.x, pin.y, 18, 0, 6.2832);
+      c.fillStyle = "#ff2e9740";
+      c.fill();
     }
-    ctx.beginPath();
-    ctx.arc(pin.x, pin.y, pin.r, 0, 6.2832);
-    ctx.fillStyle = pin.p.color;
-    ctx.fill();
-    ctx.lineWidth = pin.sel ? 3 : 2;
-    ctx.strokeStyle = pin.sel ? "#0f1a24" : "#ffffff";
-    ctx.stroke();
-    if (star) {
-      ctx.beginPath();
-      ctx.arc(pin.x, pin.y, pin.r + 3.5, 0, 6.2832);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = "#0f1a24";
-      ctx.stroke();
+    c.beginPath();
+    c.arc(pin.x, pin.y, pin.r, 0, 6.2832);
+    c.fillStyle = pin.p.color;
+    c.fill();
+    c.lineWidth = pin.sel ? 3 : 2;
+    c.strokeStyle = pin.sel ? "#ffffff" : "#1b0b33";
+    c.stroke();
+    if (saved.has(pin.p.key)) {
+      c.beginPath();
+      c.arc(pin.x, pin.y, pin.r + 3.5, 0, 6.2832);
+      c.lineWidth = 2;
+      c.strokeStyle = "#ffe14d";
+      c.stroke();
     }
   }
-  if (cam.s < 1.1) return;                                    // yakınken adlar
-  ctx.font = "600 12px system-ui, sans-serif";
-  ctx.textAlign = "left";
-  ctx.lineJoin = "round";
+  c.globalAlpha = 1;
+  if (cam.s < 1.1 || morph) return;                           // yakınken adlar
+  c.font = "600 12px ui-sans-serif, system-ui, sans-serif";
+  c.textAlign = "left";
+  c.lineJoin = "round";
   const boxes = [];
   for (let i = pins.length - 1; i >= 0 && boxes.length < 70; i--) {
     const pin = pins[i];
     if (pin.n > 1 || pin.p.unnamed) continue;
     const name = pin.p.name.length > 30 ? pin.p.name.slice(0, 29) + "…" : pin.p.name;
-    const x = pin.x + pin.r + 5, w = ctx.measureText(name).width;
+    const x = pin.x + pin.r + 5, w = c.measureText(name).width;
     if (boxes.some((b) => x < b.x + b.w + 8 && x + w + 8 > b.x && Math.abs(pin.y - b.y) < 16)) continue;
     boxes.push({ x, y: pin.y, w });
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = "#fffffff0";
-    ctx.strokeText(name, x, pin.y);
-    ctx.fillStyle = "#0f1a24";
-    ctx.fillText(name, x, pin.y);
+    c.lineWidth = 3.5;
+    c.strokeStyle = night ? "#12061ff0" : "#fffffff0";
+    c.strokeText(name, x, pin.y);
+    c.fillStyle = night ? "#fff4fb" : "#1b0b33";
+    c.fillText(name, x, pin.y);
   }
 }
 
@@ -284,7 +340,7 @@ function drawScale() {
   const order = 10 ** Math.floor(Math.log10(metres));
   const d = (metres / order >= 5 ? 5 : metres / order >= 2 ? 2 : 1) * order;
   const el = $("scale");
-  el.firstElementChild.style.width = Math.round(d * cam.s) + "px";
+  el.querySelector("i").style.width = Math.round(d * cam.s) + "px";
   el.lastElementChild.textContent = d >= 1000 ? d / 1000 + " km" : d + " m";
 }
 
@@ -324,7 +380,7 @@ function frame(time) {
   }
   limit();
   drawTiles();
-  clusterPins();
+  if (layoutPins(elapsed)) moving = true;
   drawPins();
   drawScale();
   pump();
@@ -338,6 +394,8 @@ function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 3);
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
+  pinCanvas.width = canvas.width;
+  pinCanvas.height = canvas.height;
   const whole = fit(BOUNDS);
   minScale = whole.s * 0.7;
   maxScale = clamp(4 / dpr, 1.5, 4);                        // en yakın düzeyin en çok 2 katı
@@ -353,6 +411,7 @@ function applyFilters() {
     (state.cat >= 0 ? p.c === state.cat : (state.savedOnly || !p.unnamed) && (!state.groups.size || state.groups.has(p.g))) &&
     terms.every((t) => p.search.includes(t)));
   state.limit = 60;
+  buildTree();
   renderList(true);
   invalidate();
 }
@@ -488,7 +547,11 @@ viewport.addEventListener("pointermove", (event) => {
   const prev = pointers.get(event.pointerId);
   const next = local(event);
   if (!prev) {
-    if (event.pointerType === "mouse") viewport.classList.toggle("pointing", !!pinAt(next.x, next.y));
+    if (event.pointerType === "mouse") {
+      viewport.classList.toggle("pointing", !!pinAt(next.x, next.y));
+      const c = center();
+      $("coords").textContent = "x " + Math.round(cam.x + (next.x - c.cx) / cam.s) + " · y " + Math.round(cam.y - (next.y - c.cy) / cam.s);
+    }
     return;
   }
   const { cx, cy } = center();
@@ -574,6 +637,15 @@ $("zoom-in").addEventListener("click", () => zoomBy(1.8));
 $("zoom-out").addEventListener("click", () => zoomBy(1 / 1.8));
 $("panel-toggle").addEventListener("click", (event) => { event.stopPropagation(); setPanel(panel.classList.contains("closed")); });
 panel.querySelector(".brand").addEventListener("click", () => { if (mobile()) setPanel(panel.classList.contains("closed")); });
+function setTheme(isNight) {
+  night = isNight;
+  document.body.classList.toggle("day", !night);
+  $("theme").setAttribute("aria-pressed", String(night));
+  $("theme").title = night ? "Gündüz haritasına geç" : "Gece haritasına geç";
+  try { localStorage.setItem(THEME_KEY, night ? "gece" : "gunduz"); } catch { /* saklanamazsa sorun değil */ }
+  invalidate();
+}
+$("theme").addEventListener("click", () => setTheme(!night));
 $("open-credits").addEventListener("click", () => $("credits").showModal());
 $("close-detail").addEventListener("click", () => select(null));
 
@@ -687,8 +759,12 @@ async function start() {
     selectEl.append(og);
   });
 
+  let theme = "gece";
+  try { theme = localStorage.getItem(THEME_KEY) || "gece"; } catch { /* varsayılan gece */ }
+  setTheme(theme !== "gunduz");
   new ResizeObserver(resize).observe(viewport);
   resize();
+  setTimeout(() => document.body.classList.add("ready"), 650);
   applyFilters();
   const key = decodeURIComponent((location.hash.match(/^#yer=(.+)$/) || [])[1] || "");
   if (key && byKey.has(key)) {
