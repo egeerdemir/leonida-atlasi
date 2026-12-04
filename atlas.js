@@ -2,7 +2,7 @@
 /* Leonida Atlası — bağımlılıksız, canvas tabanlı karo haritası. */
 
 const $ = (id) => document.getElementById(id);
-const VERSION = "8";
+const VERSION = "9";
 // Tarayıcı eski sayfayı önbellekten, bu dosyayı yenisinden aldıysa düğmeler eksik kalır: sayfayı bir kez taze yükle.
 if (!["pins", "layers", "settings", "theme", "coords"].every($)) {
   let tried = false;
