@@ -50,4 +50,6 @@ Grand Theft Auto, oyunun haritası ve içindeki adlar Take-Two Interactive ve Ro
 
 ## Bölge sınırları
 
-`site/data/bolgeler.json`, `python3 tools/bolgeler.py` ile üretilir (numpy, scipy, pillow, shapely, matplotlib gerekir). Hazır bir sınır verisi olmadığı için ilçe, kasaba ve semt sınırları GTADB.ORG binalarının yer etiketlerinden türetilir; yaklaşık bir tahmindir, resmî sınır değildir.
+`site/data/bolgeler.json`, `python3 tools/bolgeler_oyun.py` ile üretilir (numpy ve opencv-python gerekir). Sınırlar, oyunun harita ekranında bir bölgenin üstüne gelince çıkan beyaz çizgilerden izlendi: ekran kaydının kareleri harita karolarına oturtuldu, çizgiler birleştirilip `data-kaynak/bolge-yuzleri.npz` içindeki bölge rasterine çevrildi (4 m/piksel). Kayıtta kopuk kalan kısa aralıklar otomatik kapatıldı; kayıtta sınırı görünmeyen bölgeler yok. Adlar betikteki `NAMES` tablosunda, elle eşlendi.
+
+Eski `tools/bolgeler.py` (GTADB etiketlerinden tahmin) artık kullanılmıyor.
