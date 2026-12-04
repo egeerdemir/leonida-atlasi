@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # yüz numarası → ad. Birden çok numara aynı adı alırsa birleştirilir.
 NAMES = {
+    83: "Shoeless Keys",
     2: "Featherstone Islands",
     3: "Hyde Island",
     4: "Bonanza",
