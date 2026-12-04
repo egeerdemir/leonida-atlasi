@@ -105,14 +105,38 @@ NAMES = {
 }
 PALETTE = 7
 
+# İlçe → içindeki bölgeler (oyundaki ilçe yapısı). Uzak yakınlaştırmada ilçeler gösterilir.
+COUNTIES = {
+    "Kelly County": ["Sandbars", "Crude Islands", "Wild Hog Point", "Draper Island", "Port Gellhorn",
+                     "Manifest Canyon", "North Kelly County", "Frogswater", "Ambrosia",
+                     "Gellhorn International Raceway", "Emerald Springs", "Buckskin Swamp", "South Kelly County"],
+    "Lummox County": ["Zephyr Islands", "Grayson", "Featherstone Islands", "Bonanza", "South West Lummox County",
+                      "Saint Attaway Islands", "Hyde Island", "Moreau", "Kalaga National Park", "Frampton Islands",
+                      "East Lummox County", "Millport"],
+    "Leonard County": ["North Leonard County", "Richard Barebone State Park", "Little Hardin Island",
+                       "Waning Sands", "Belville", "South Leonard County"],
+    "Vice-Dale County": ["Hamlet", "South Vice-Dale County"],
+    "Mariana County": ["Capri", "Belpoint", "Bobcat Key", "Watson Bay", "Grassrivers", "North Mariana County",
+                       "Corsair Key", "Shoeless Keys", "Key Lento", "Maroon Key", "Abismo Key", "Permit Keys",
+                       "Southwind", "Mile Zero Air Station", "Riquezas Keys"],
+}
+# Orta yakınlaştırmada tek parça gösterilen gruplar; hepsi Vice-Dale County içinde.
+GROUPS = {
+    "Vice City": ["Balsero", "Rockridge", "La Perle", "Vice Decor District", "Stockyard", "Crosstown", "Bayside",
+                  "Salton", "Little Cuba", "Downtown", "Port Vice City", "Tequesta", "Tequesta Retreat",
+                  "Gloriana Key", "Catalan Key", "Peacock Bay", "Southside"],
+    "Vice Beach": ["Leaf Links", "Washington Beach", "Ocean Beach", "Rialto Islands", "Starfish Island",
+                   "Waxman Island", "Dalton Island"],
+    "West Vice-Dale County": ["West Vice-Dale County", "Vice City International Airport"],
+}
 
-def main():
-    src = np.load(os.path.join(ROOT, "data-kaynak", "bolge-yuzleri.npz"))
-    lab, x0, y1, mpp = src["lab"], float(src["x0"]), float(src["y1"]), float(src["mpp"])
-    names = sorted(set(NAMES.values()))
+
+def build(lab, x0, y1, mpp, group):
+    """group: bölge adı → bu düzeyde gösterilecek ad."""
+    names = sorted(set(group.values()))
     reg = np.zeros(lab.shape, np.int32)
     for face, name in NAMES.items():
-        reg[lab == face] = names.index(name) + 1
+        reg[lab == face] = names.index(group[name]) + 1
 
     shapes = []
     for i, name in enumerate(names, 1):
@@ -141,15 +165,32 @@ def main():
     for n, a in enumerate(order):
         used = {shapes[b]["color"] for b in order[:n] if (shapes[a]["fat"] & shapes[b]["fat"]).any()}
         shapes[a]["color"] = next((c for c in range(PALETTE) if c not in used), n % PALETTE)
-    level = [[s["name"], s["color"], s["at"], round(s["area"] / 1e6, 2), s["polys"]] for s in (shapes[k] for k in order)]
+    return [[s["name"], s["color"], s["at"], round(s["area"] / 1e6, 2), s["polys"]] for s in (shapes[k] for k in order)]
+
+
+def main():
+    src = np.load(os.path.join(ROOT, "data-kaynak", "bolge-yuzleri.npz"))
+    lab, x0, y1, mpp = src["lab"], float(src["x0"]), float(src["y1"]), float(src["mpp"])
+    every = set(NAMES.values())
+    mid = {n: n for n in every}
+    for g, members in GROUPS.items():
+        mid.update({m: g for m in members})
+    far = {}
+    for c, members in COUNTIES.items():
+        far.update({m: c for m in members})
+    far.update({m: "Vice-Dale County" for members in GROUPS.values() for m in members})
+    missing = every - set(far)
+    assert not missing, f"ilçesi tanımsız: {missing}"
+    levels = [build(lab, x0, y1, mpp, g) for g in (far, mid, {n: n for n in every})]
+    level = levels[2]
 
     out = {"note": "Oyun içi harita ekranındaki bölge çizgilerinden izlendi; kayıtta sınırı görünmeyen bölgeler yok.",
            "source": "Oyun içi harita ekran kaydı (kullanıcı) + GTA VI Map Tiles (CC BY 4.0) — https://map.gtadb.org",
-           "levels": [level, level, level]}
+           "levels": levels}
     path = os.path.join(ROOT, "site", "data", "bolgeler.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"{len(level)} bölge, {sum(len(r) for s in level for p in s[4] for r in p) // 2} köşe, {os.path.getsize(path) / 1024:.0f} kB")
+    print(f"{len(levels[0])} ilçe, {len(levels[1])} orta düzey, {len(level)} bölge, {sum(len(r) for s in level for p in s[4] for r in p) // 2} köşe, {os.path.getsize(path) / 1024:.0f} kB")
 
 
 if __name__ == "__main__":
